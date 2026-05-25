@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contract Risk and Vendor Exit Simulation — BUS3150</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#1E3A5F;
+  --navy-light:#2A4E7F;
+  --blue:#2563EB;
+  --blue-light:#EFF6FF;
+  --bg:#F0F4F8;
+  --white:#FFFFFF;
+  --slate:#64748B;
+  --slate-light:#94A3B8;
+  --border:#CBD5E1;
+  --green:#059669;
+  --green-bg:#ECFDF5;
+  --amber:#D97706;
+  --amber-bg:#FFFBEB;
+  --red:#DC2626;
+  --red-bg:#FEF2F2;
+  --orange:#EA580C;
+  --orange-bg:#FFF7ED;
+  --mark-bg:#FEF3C7;
+  --mark-color:#92400E;
+  --font:'Plus Jakarta Sans',sans-serif;
+  --mono:'Courier Prime',monospace;
+}
+body{font-family:var(--font);background:var(--bg);color:#1E293B;min-height:100vh}
+
+/* ── TOPBAR ── */
+#topbar{
+  background:var(--navy);
+  color:#fff;
+  display:flex;
+  align-items:center;
+  gap:16px;
+  padding:0 28px;
+  height:60px;
+  position:sticky;
+  top:0;
+  z-index:100;
+  box-shadow:0 2px 8px rgba(30,58,95,0.3);
+}
+.tb-mark{
+  width:36px;height:36px;border-radius:8px;
+  background:var(--blue);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:14px;letter-spacing:-0.5px;
+  flex-shrink:0;
+}
+.tb-org{font-weight:700;font-size:15px;letter-spacing:-0.3px}
+.tb-role{font-size:13px;color:#93C5FD;font-weight:500}
+.tb-sep{width:1px;height:28px;background:rgba(255,255,255,0.2);flex-shrink:0}
+.tb-clause{font-size:13px;color:#BAE6FD;font-weight:600;letter-spacing:0.3px}
+.tb-spacer{flex:1}
+.tb-uni{font-size:12px;color:rgba(255,255,255,0.55);font-weight:500;text-align:right}
+
+/* ── METRIC STRIP ── */
+#metric-strip{
+  background:var(--white);
+  border-bottom:1px solid var(--border);
+  padding:14px 28px;
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:16px;
+}
+.ms-card{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.ms-head{display:flex;align-items:center;justify-content:space-between}
+.ms-label{font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:var(--slate)}
+.ms-value{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.ms-bar-track{height:8px;border-radius:4px;overflow:hidden;background:#E2E8F0}
+.ms-bar-fill{height:100%;border-radius:4px;transition:width 0.7s cubic-bezier(.4,0,.2,1)}
+.ms-hint{font-size:10px;color:var(--slate-light);font-weight:500}
+.ms-delta{
+  font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;
+  opacity:0;transition:opacity 0.3s;
+  margin-left:6px;
+}
+.ms-delta.show{opacity:1}
+.ms-delta.pos{background:#DCFCE7;color:#166534}
+.ms-delta.neg{background:#FEE2E2;color:#991B1B}
+
+/* ── CLAUSE DOT NAV ── */
+#clause-nav{
+  padding:18px 28px 14px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:0;
+  position:relative;
+}
+.nav-track{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  height:2px;
+  background:var(--border);
+  z-index:0;
+}
+.clause-dot{
+  width:36px;height:36px;border-radius:50%;
+  border:2px solid var(--border);
+  background:var(--white);
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;
+  cursor:default;
+  position:relative;z-index:1;
+  transition:all 0.3s;
+  flex-shrink:0;
+  color:var(--slate);
+}
+.clause-dot.active{
+  background:var(--navy);border-color:var(--navy);color:#fff;
+  box-shadow:0 0 0 4px rgba(30,58,95,0.15);
+  transform:scale(1.15);
+}
+.clause-dot.done-good{background:var(--green);border-color:var(--green);color:#fff}
+.clause-dot.done-neutral{background:var(--amber);border-color:var(--amber);color:#fff}
+.clause-dot.done-poor{background:var(--red);border-color:var(--red);color:#fff}
+.dot-connector{
+  height:2px;width:40px;background:var(--border);
+  flex-shrink:0;position:relative;z-index:0;transition:background 0.4s;
+}
+.dot-connector.done-good{background:var(--green)}
+.dot-connector.done-neutral{background:var(--amber)}
+.dot-connector.done-poor{background:var(--red)}
+
+/* ── MAIN LAYOUT ── */
+#sim-main{
+  max-width:1260px;
+  margin:0 auto;
+  padding:0 28px 40px;
+  display:grid;
+  grid-template-columns:55fr 45fr;
+  gap:24px;
+  align-items:start;
+}
+
+/* ── CONTRACT VIEWER ── */
+#contract-panel{
+  background:var(--white);
+  border-radius:16px;
+  border:1px solid var(--border);
+  overflow:hidden;
+  position:sticky;
+  top:180px;
+  box-shadow:0 4px 20px rgba(30,58,95,0.08);
+}
+.contract-header{
+  background:var(--navy);
+  color:#fff;
+  padding:18px 24px;
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+}
+.contract-ref{
+  font-size:11px;color:#93C5FD;font-weight:700;letter-spacing:1px;text-transform:uppercase;
+  margin-bottom:4px;
+}
+.contract-title{font-size:17px;font-weight:800;letter-spacing:-0.3px;line-height:1.3}
+.clause-badge{
+  font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;
+  padding:5px 12px;border-radius:20px;white-space:nowrap;
+  flex-shrink:0;
+}
+.badge-liability{background:#FEE2E2;color:#991B1B}
+.badge-indemnification{background:#F3E8FF;color:#7C3AED}
+.badge-notification{background:#FEF9C3;color:#854D0E}
+.badge-lockIn{background:#DBEAFE;color:#1D4ED8}
+.badge-exitPlanning{background:#DCFCE7;color:#166534}
+.contract-body{
+  padding:28px 24px;
+  font-family:var(--mono);
+  font-size:13.5px;
+  line-height:1.85;
+  color:#374151;
+}
+.contract-body p{margin-bottom:14px}
+.contract-body p:last-child{margin-bottom:0}
+.cm{
+  background:var(--mark-bg);
+  color:var(--mark-color);
+  border-radius:3px;
+  padding:2px 4px;
+  font-weight:700;
+  position:relative;
+}
+.cm::before{
+  content:'⚠';
+  font-family:inherit;
+  font-size:11px;
+  margin-right:3px;
+}
+.contract-risk-note{
+  margin:20px 24px 24px;
+  background:#FFF7ED;
+  border:1px solid #FED7AA;
+  border-radius:10px;
+  padding:14px 16px;
+  font-size:12.5px;
+  color:#92400E;
+  display:flex;
+  gap:10px;
+  align-items:flex-start;
+}
+.crn-icon{font-size:18px;flex-shrink:0;margin-top:1px}
+
+/* ── DECISION PANEL ── */
+#decision-panel{
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+.dp-context{
+  background:var(--white);
+  border-radius:16px;
+  border:1px solid var(--border);
+  padding:20px 22px;
+  box-shadow:0 2px 8px rgba(30,58,95,0.05);
+}
+.dp-context-label{
+  font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;
+  color:var(--slate);margin-bottom:8px;
+}
+.dp-question{font-size:15px;font-weight:700;color:var(--navy);line-height:1.4;margin-bottom:10px}
+.dp-scenario{font-size:13.5px;color:#475569;line-height:1.6}
+
+.options-label{
+  font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;
+  color:var(--slate);
+}
+.opt-card{
+  background:var(--white);
+  border:2px solid var(--border);
+  border-radius:14px;
+  padding:18px 20px;
+  cursor:pointer;
+  transition:all 0.2s;
+  display:flex;
+  gap:14px;
+  align-items:flex-start;
+  box-shadow:0 1px 4px rgba(30,58,95,0.04);
+}
+.opt-card:hover{border-color:var(--blue);background:var(--blue-light);transform:translateY(-1px);box-shadow:0 4px 14px rgba(37,99,235,0.1)}
+.opt-card.selected-good{border-color:var(--green);background:var(--green-bg)}
+.opt-card.selected-neutral{border-color:var(--amber);background:var(--amber-bg)}
+.opt-card.selected-poor{border-color:var(--red);background:var(--red-bg)}
+.opt-card.disabled{pointer-events:none;opacity:0.5}
+.opt-letter{
+  width:32px;height:32px;border-radius:8px;
+  background:var(--blue-light);color:var(--blue);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:14px;flex-shrink:0;
+  transition:all 0.2s;
+}
+.opt-card.selected-good .opt-letter{background:var(--green);color:#fff}
+.opt-card.selected-neutral .opt-letter{background:var(--amber);color:#fff}
+.opt-card.selected-poor .opt-letter{background:var(--red);color:#fff}
+.opt-text{font-size:13.5px;font-weight:600;color:#1E293B;line-height:1.4}
+
+/* consequence panel */
+#consequence-panel{
+  background:var(--white);
+  border-radius:16px;
+  border:1px solid var(--border);
+  padding:20px 22px;
+  display:none;
+  box-shadow:0 2px 8px rgba(30,58,95,0.05);
+}
+.cons-label{font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:var(--slate);margin-bottom:8px}
+.cons-verdict{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:14px;font-weight:800;padding:8px 16px;border-radius:8px;margin-bottom:12px;
+}
+.verdict-good{background:var(--green-bg);color:var(--green)}
+.verdict-neutral{background:var(--amber-bg);color:var(--amber)}
+.verdict-poor{background:var(--red-bg);color:var(--red)}
+.cons-explain{font-size:13px;color:#475569;line-height:1.6;margin-bottom:14px}
+.cons-impacts{display:flex;flex-wrap:wrap;gap:8px}
+.impact-tag{
+  font-size:12px;font-weight:700;padding:4px 10px;border-radius:6px;
+}
+.impact-pos{background:#DCFCE7;color:#166534}
+.impact-neg{background:#FEE2E2;color:#991B1B}
+.impact-neu{background:#F1F5F9;color:#475569}
+
+#btn-next{
+  width:100%;padding:14px;
+  background:var(--navy);color:#fff;
+  border:none;border-radius:12px;
+  font-family:var(--font);font-size:15px;font-weight:700;
+  cursor:pointer;transition:all 0.2s;
+  display:none;
+  letter-spacing:-0.2px;
+}
+#btn-next:hover{background:var(--navy-light);transform:translateY(-1px);box-shadow:0 6px 20px rgba(30,58,95,0.25)}
+
+/* ── SCREENS ── */
+#screen-intro,#screen-results{display:none}
+#screen-intro{
+  min-height:100vh;
+  background:var(--bg);
+  display:flex;
+  flex-direction:column;
+}
+.intro-hero{
+  background:var(--navy);
+  color:#fff;
+  padding:60px 40px;
+  text-align:center;
+}
+.intro-tag{
+  display:inline-block;background:rgba(37,99,235,0.3);
+  color:#93C5FD;font-size:12px;font-weight:700;
+  letter-spacing:1px;text-transform:uppercase;
+  padding:6px 18px;border-radius:20px;margin-bottom:20px;
+}
+.intro-title{font-size:38px;font-weight:800;letter-spacing:-1px;line-height:1.15;margin-bottom:16px}
+.intro-title span{color:#60A5FA}
+.intro-sub{font-size:17px;color:#93C5FD;max-width:580px;margin:0 auto 30px;line-height:1.6}
+.intro-body{max-width:900px;margin:0 auto;padding:40px 28px}
+.intro-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-bottom:32px}
+.intro-card{
+  background:var(--white);border-radius:14px;
+  border:1px solid var(--border);
+  padding:22px 20px;
+}
+.ic-icon{font-size:28px;margin-bottom:10px}
+.ic-title{font-size:13px;font-weight:700;color:var(--navy);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.3px}
+.ic-desc{font-size:13px;color:var(--slate);line-height:1.5}
+.intro-scenario{
+  background:var(--white);border-radius:14px;border:1px solid var(--border);
+  padding:26px 28px;margin-bottom:28px;
+}
+.is-label{font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:var(--slate);margin-bottom:10px}
+.is-title{font-size:18px;font-weight:800;color:var(--navy);margin-bottom:10px}
+.is-desc{font-size:14px;color:#475569;line-height:1.65}
+.intro-metrics{
+  background:var(--navy);border-radius:14px;
+  padding:22px 24px;margin-bottom:28px;
+  display:grid;grid-template-columns:repeat(2,1fr);gap:14px;
+}
+.im-item{display:flex;align-items:center;gap:10px}
+.im-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.im-text{font-size:13px;color:#CBD5E1;font-weight:500}
+.im-text strong{color:#fff;display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:1px}
+#btn-start{
+  display:block;width:100%;
+  padding:16px;background:var(--blue);color:#fff;
+  border:none;border-radius:14px;
+  font-family:var(--font);font-size:17px;font-weight:800;
+  cursor:pointer;transition:all 0.2s;letter-spacing:-0.3px;
+}
+#btn-start:hover{background:#1D4ED8;transform:translateY(-2px);box-shadow:0 8px 24px rgba(37,99,235,0.35)}
+.intro-footer{text-align:center;margin-top:16px;font-size:12px;color:var(--slate-light)}
+
+/* ── RESULTS ── */
+#screen-results{
+  min-height:100vh;
+  background:var(--bg);
+}
+.results-header{
+  background:var(--navy);
+  color:#fff;
+  padding:40px 40px 36px;
+  text-align:center;
+}
+.rh-tag{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#60A5FA;margin-bottom:12px}
+.rh-title{font-size:30px;font-weight:800;letter-spacing:-0.5px;margin-bottom:20px}
+.rh-score-ring{
+  width:140px;height:140px;
+  margin:0 auto 16px;
+  position:relative;
+}
+.rh-score-ring svg{width:100%;height:100%}
+.rh-score-center{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  text-align:center;
+}
+.rh-score-num{font-size:36px;font-weight:800;color:#fff}
+.rh-score-label{font-size:11px;color:#93C5FD;font-weight:600;letter-spacing:0.5px;text-transform:uppercase}
+.rh-verdict{
+  display:inline-block;
+  font-size:15px;font-weight:700;padding:10px 24px;border-radius:24px;
+  margin-bottom:8px;
+}
+.rv-strong{background:rgba(5,150,105,0.25);color:#6EE7B7}
+.rv-developing{background:rgba(215,119,6,0.25);color:#FCD34D}
+.rv-needs{background:rgba(220,38,38,0.25);color:#FCA5A5}
+
+.results-body{max-width:1000px;margin:0 auto;padding:32px 28px}
+.results-grid{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:16px;
+  margin-bottom:28px;
+}
+.rg-card{
+  background:var(--white);border-radius:12px;border:1px solid var(--border);
+  padding:18px 16px;text-align:center;
+}
+.rg-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--slate);margin-bottom:6px}
+.rg-value{font-size:28px;font-weight:800;margin-bottom:4px}
+.rg-bar-track{height:8px;border-radius:4px;background:#E2E8F0;overflow:hidden;margin:0 0 4px}
+.rg-bar-fill{height:100%;border-radius:4px}
+.rg-hint{font-size:11px;color:var(--slate-light)}
+
+.results-log{
+  background:var(--white);border-radius:16px;border:1px solid var(--border);
+  overflow:hidden;margin-bottom:24px;
+}
+.rl-header{
+  background:var(--navy);color:#fff;
+  padding:16px 24px;font-size:14px;font-weight:700;
+  display:flex;align-items:center;gap:10px;
+}
+.log-row{
+  display:grid;
+  grid-template-columns:48px 1fr auto;
+  gap:12px;
+  padding:16px 22px;
+  border-bottom:1px solid var(--border);
+  align-items:center;
+}
+.log-row:last-child{border-bottom:none}
+.log-dot{
+  width:32px;height:32px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:800;color:#fff;
+}
+.log-dot-good{background:var(--green)}
+.log-dot-neutral{background:var(--amber)}
+.log-dot-poor{background:var(--red)}
+.log-ref{font-size:11px;color:var(--slate);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px}
+.log-choice{font-size:13px;font-weight:600;color:#1E293B}
+.log-verdict{font-size:12px;font-weight:700;padding:4px 10px;border-radius:6px}
+.lv-good{background:var(--green-bg);color:var(--green)}
+.lv-neutral{background:var(--amber-bg);color:var(--amber)}
+.lv-poor{background:var(--red-bg);color:var(--red)}
+
+#btn-restart{
+  display:block;width:100%;
+  padding:15px;background:var(--navy);color:#fff;
+  border:none;border-radius:14px;
+  font-family:var(--font);font-size:16px;font-weight:700;
+  cursor:pointer;transition:all 0.2s;
+}
+#btn-restart:hover{background:var(--navy-light);transform:translateY(-1px);box-shadow:0 6px 20px rgba(30,58,95,0.25)}
+.results-footer{text-align:center;margin-top:16px;font-size:12px;color:var(--slate-light)}
+
+/* ── SIM WRAPPER ── */
+#screen-sim{display:none}
+#sim-wrap{padding-top:20px}
+</style>
+</head>
+<body>
+
+<!-- ══════════ INTRO SCREEN ══════════ -->
+<div id="screen-intro">
+  <div class="intro-hero">
+    <div class="intro-tag">BUS3150 · Section 4</div>
+    <h1 class="intro-title">Contract Risk &amp;<br><span>Vendor Exit Simulation</span></h1>
+    <p class="intro-sub">Analyse a real vendor services agreement clause by clause and negotiate the terms that best protect your organisation.</p>
+  </div>
+  <div class="intro-body">
+    <div class="intro-cards">
+      <div class="intro-card">
+        <div class="ic-icon">⚖️</div>
+        <div class="ic-title">Role</div>
+        <div class="ic-desc">You are the <strong>Vendor Risk Lead</strong> at BrightWave Analytics, reviewing a services contract with ZenithCloud Solutions.</div>
+      </div>
+      <div class="intro-card">
+        <div class="ic-icon">📋</div>
+        <div class="ic-title">Task</div>
+        <div class="ic-desc">Review 7 contract clauses covering liability, indemnification, breach notification, and vendor exit terms.</div>
+      </div>
+      <div class="intro-card">
+        <div class="ic-icon">🎯</div>
+        <div class="ic-title">Goal</div>
+        <div class="ic-desc">Make negotiation decisions that maximise financial protection, reduce legal exposure, and preserve your ability to exit.</div>
+      </div>
+    </div>
+    <div class="intro-scenario">
+      <div class="is-label">📁 Scenario Briefing</div>
+      <div class="is-title">ZenithCloud Solutions — Master Services Agreement Review</div>
+      <div class="is-desc">BrightWave Analytics is a fast-growing data intelligence firm that relies on third-party cloud infrastructure to deliver services to 400+ enterprise clients. ZenithCloud Solutions has presented a Master Services Agreement (MSA) for your legal and risk review. Your job is to identify problematic clauses, understand their business implications, and negotiate appropriate protections — including liability caps, indemnification coverage, breach notification timelines, and data portability provisions that preserve your ability to exit the relationship without excessive cost or data loss.</div>
+    </div>
+    <div class="intro-metrics">
+      <div class="im-item">
+        <div class="im-dot" style="background:#059669"></div>
+        <div class="im-text"><strong>Financial Protection</strong>Your current contractual safety net against financial loss</div>
+      </div>
+      <div class="im-item">
+        <div class="im-dot" style="background:#DC2626"></div>
+        <div class="im-text"><strong>Legal Exposure</strong>Your current risk of costly legal liability (lower = safer)</div>
+      </div>
+      <div class="im-item">
+        <div class="im-dot" style="background:#2563EB"></div>
+        <div class="im-text"><strong>Exit Readiness</strong>Your ability to migrate away cleanly if needed</div>
+      </div>
+      <div class="im-item">
+        <div class="im-dot" style="background:#EA580C"></div>
+        <div class="im-text"><strong>Vendor Dependency</strong>How locked-in you are to ZenithCloud (lower = freer)</div>
+      </div>
+    </div>
+    <button id="btn-start" onclick="startSim()">Begin Contract Review →</button>
+    <div class="intro-footer">Nexford University · BUS3150 Legal Frameworks for Automation and AI Liability · ~7 minutes</div>
+  </div>
+</div>
+
+<!-- ══════════ SIM SCREEN ══════════ -->
+<div id="screen-sim">
+  <!-- Topbar -->
+  <div id="topbar">
+    <div class="tb-mark">BW</div>
+    <div>
+      <div class="tb-org">BrightWave Analytics</div>
+      <div class="tb-role">Vendor Risk Lead — ZenithCloud MSA Review</div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-clause" id="tb-clause-counter">Clause 1 of 7</div>
+    <div class="tb-spacer"></div>
+    <div class="tb-uni">Nexford University</div>
+  </div>
+
+  <!-- Metric Strip -->
+  <div id="metric-strip">
+    <div class="ms-card">
+      <div class="ms-head">
+        <div class="ms-label">Financial Protection</div>
+        <div style="display:flex;align-items:center">
+          <div class="ms-value" id="mv-fin" style="color:var(--green)">45</div>
+          <div class="ms-delta" id="md-fin"></div>
+        </div>
+      </div>
+      <div class="ms-bar-track"><div class="ms-bar-fill" id="mb-fin" style="background:var(--green);width:45%"></div></div>
+      <div class="ms-hint">Higher is better</div>
+    </div>
+    <div class="ms-card">
+      <div class="ms-head">
+        <div class="ms-label">Legal Exposure</div>
+        <div style="display:flex;align-items:center">
+          <div class="ms-value" id="mv-leg" style="color:var(--red)">62</div>
+          <div class="ms-delta" id="md-leg"></div>
+        </div>
+      </div>
+      <div class="ms-bar-track"><div class="ms-bar-fill" id="mb-leg" style="background:var(--red);width:62%"></div></div>
+      <div class="ms-hint">Lower is better</div>
+    </div>
+    <div class="ms-card">
+      <div class="ms-head">
+        <div class="ms-label">Exit Readiness</div>
+        <div style="display:flex;align-items:center">
+          <div class="ms-value" id="mv-exit" style="color:var(--blue)">32</div>
+          <div class="ms-delta" id="md-exit"></div>
+        </div>
+      </div>
+      <div class="ms-bar-track"><div class="ms-bar-fill" id="mb-exit" style="background:var(--blue);width:32%"></div></div>
+      <div class="ms-hint">Higher is better</div>
+    </div>
+    <div class="ms-card">
+      <div class="ms-head">
+        <div class="ms-label">Vendor Dependency</div>
+        <div style="display:flex;align-items:center">
+          <div class="ms-value" id="mv-vend" style="color:var(--orange)">68</div>
+          <div class="ms-delta" id="md-vend"></div>
+        </div>
+      </div>
+      <div class="ms-bar-track"><div class="ms-bar-fill" id="mb-vend" style="background:var(--orange);width:68%"></div></div>
+      <div class="ms-hint">Lower is better</div>
+    </div>
+  </div>
+
+  <!-- Clause Dot Nav -->
+  <div id="clause-nav"></div>
+
+  <!-- Main Two-Column -->
+  <div id="sim-wrap">
+    <div id="sim-main">
+      <!-- LEFT: Contract Viewer -->
+      <div id="contract-panel">
+        <div class="contract-header">
+          <div>
+            <div class="contract-ref" id="c-ref">CLAUSE-001</div>
+            <div class="contract-title" id="c-title">Limitation of Liability</div>
+          </div>
+          <div class="clause-badge" id="c-badge">Liability</div>
+        </div>
+        <div class="contract-body" id="c-body"></div>
+        <div class="contract-risk-note">
+          <div class="crn-icon">🔍</div>
+          <div id="c-risk-note">Highlighted text indicates potentially problematic language that requires your attention.</div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Decision Panel -->
+      <div id="decision-panel">
+        <div class="dp-context">
+          <div class="dp-context-label">⚖️ Your Decision</div>
+          <div class="dp-question" id="dp-question"></div>
+          <div class="dp-scenario" id="dp-scenario"></div>
+        </div>
+        <div class="options-label">Select your negotiation position:</div>
+        <div id="options-container"></div>
+        <div id="consequence-panel">
+          <div class="cons-label">📊 Outcome Analysis</div>
+          <div id="cons-verdict"></div>
+          <div class="cons-explain" id="cons-explain"></div>
+          <div class="cons-impacts" id="cons-impacts"></div>
+        </div>
+        <button id="btn-next"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ RESULTS SCREEN ══════════ -->
+<div id="screen-results">
+  <div class="results-header">
+    <div class="rh-tag">📋 Contract Risk Report</div>
+    <h2 class="rh-title">BrightWave Analytics — ZenithCloud MSA Review</h2>
+    <div class="rh-score-ring">
+      <svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="70" cy="70" r="58" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="14"/>
+        <circle id="score-ring" cx="70" cy="70" r="58" fill="none" stroke="#60A5FA" stroke-width="14"
+          stroke-dasharray="364.42" stroke-dashoffset="364.42"
+          stroke-linecap="round" transform="rotate(-90 70 70)"
+          style="transition:stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)"/>
+      </svg>
+      <div class="rh-score-center">
+        <div class="rh-score-num" id="score-num">0</div>
+        <div class="rh-score-label">Health Score</div>
+      </div>
+    </div>
+    <div id="rh-verdict-badge"></div>
+    <div style="font-size:13px;color:#93C5FD;margin-top:8px" id="rh-verdict-sub"></div>
+  </div>
+  <div class="results-body">
+    <div class="results-grid">
+      <div class="rg-card">
+        <div class="rg-label">Financial Protection</div>
+        <div class="rg-value" id="rf-fin" style="color:var(--green)">0</div>
+        <div class="rg-bar-track"><div class="rg-bar-fill" id="rb-fin" style="background:var(--green);width:0%"></div></div>
+        <div class="rg-hint">Higher is better</div>
+      </div>
+      <div class="rg-card">
+        <div class="rg-label">Legal Exposure</div>
+        <div class="rg-value" id="rf-leg" style="color:var(--red)">0</div>
+        <div class="rg-bar-track"><div class="rg-bar-fill" id="rb-leg" style="background:var(--red);width:0%"></div></div>
+        <div class="rg-hint">Lower is better</div>
+      </div>
+      <div class="rg-card">
+        <div class="rg-label">Exit Readiness</div>
+        <div class="rg-value" id="rf-exit" style="color:var(--blue)">0</div>
+        <div class="rg-bar-track"><div class="rg-bar-fill" id="rb-exit" style="background:var(--blue);width:0%"></div></div>
+        <div class="rg-hint">Higher is better</div>
+      </div>
+      <div class="rg-card">
+        <div class="rg-label">Vendor Dependency</div>
+        <div class="rg-value" id="rf-vend" style="color:var(--orange)">0</div>
+        <div class="rg-bar-track"><div class="rg-bar-fill" id="rb-vend" style="background:var(--orange);width:0%"></div></div>
+        <div class="rg-hint">Lower is better</div>
+      </div>
+    </div>
+    <div class="results-log">
+      <div class="rl-header">📑 Clause-by-Clause Decision Log</div>
+      <div id="log-rows"></div>
+    </div>
+    <button id="btn-restart" onclick="restartSim()">Review Another Contract →</button>
+    <div class="results-footer">Nexford University · BUS3150 Legal Frameworks for Automation and AI Liability</div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════
+// DATA
+// ══════════════════════════════════════
+var CLAUSES = [
+  {
+    ref: 'CLAUSE-001',
+    title: 'Limitation of Liability',
+    badge: 'Liability',
+    badgeClass: 'badge-liability',
+    contract: [
+      'Section 8.1 — LIMITATION OF LIABILITY',
+      'In no event shall either party be liable to the other for any indirect, incidental, special, consequential, or punitive damages, including but not limited to loss of revenue, loss of profit, loss of business, or loss of data, regardless of the cause of action or the theory of liability, even if such party has been advised of the possibility of such damages.',
+      'The total aggregate liability of ZenithCloud Solutions for any and all claims arising under or related to this Agreement, whether in contract, tort, or any other legal or equitable theory, shall not exceed the total <span class="cm">fees paid by Customer in the twelve (12) months immediately preceding the event</span> giving rise to the claim.',
+      'This limitation shall apply regardless of the nature of the claim and shall not be affected by the failure of any limited remedy to achieve its essential purpose.'
+    ],
+    riskNote: 'The 12-month fee cap severely limits your ability to recover damages if a major incident occurs late in the contract term or exceeds your annual spend.',
+    question: 'How should BrightWave respond to the 12-month fee cap on ZenithCloud\'s total liability?',
+    scenario: 'A liability cap set at 12 months of fees means that if ZenithCloud causes a catastrophic data breach affecting hundreds of BrightWave clients, your financial recovery is strictly limited — potentially far below actual damages.',
+    options: [
+      {
+        label: 'A', text: 'Accept the 12-month liability cap as standard market practice.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'Accepting a 12-month cap with no exceptions leaves BrightWave significantly exposed. In a major breach scenario, actual damages could far exceed one year of fees — with no legal avenue for full recovery.',
+        changes: {fin:0, leg:+16, exit:0, vend:+5},
+        impacts: [{label:'Legal Exposure +16', cls:'impact-neg'},{label:'Vendor Dependency +5', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Negotiate a higher cap — 2× to 3× annual contract value for critical risk events.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'Negotiating a multiplier on the liability cap provides meaningful financial recovery in catastrophic scenarios. This is a well-recognised best practice in vendor contract management and significantly reduces your legal exposure.',
+        changes: {fin:+16, leg:-13, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +16', cls:'impact-pos'},{label:'Legal Exposure -13', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Demand unlimited liability — reject any cap on damages.',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'Unlimited liability demands are rarely accepted and may stall negotiations or push ZenithCloud to increase service fees. A targeted higher cap is more realistic and achieves similar protective goals without derailing the deal.',
+        changes: {fin:+6, leg:-4, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +6', cls:'impact-pos'},{label:'Legal Exposure -4', cls:'impact-pos'}]
+      }
+    ]
+  },
+  {
+    ref: 'CLAUSE-002',
+    title: 'Liability Exceptions',
+    badge: 'Liability',
+    badgeClass: 'badge-liability',
+    contract: [
+      'Section 8.2 — EXCEPTIONS TO LIMITATION',
+      'Notwithstanding Section 8.1, the following categories of claim shall be excluded from the limitation of liability set forth therein and shall be subject to the aggregate cap described in Section 8.1 without exception:',
+      'i. Claims arising from infringement of third-party intellectual property rights.',
+      'ii. Claims arising from wilful misconduct or fraud by the breaching party.',
+      '<span class="cm">Claims arising from confidentiality breaches, data privacy failures, or gross negligence shall not be subject to any higher liability limits</span> and remain capped at twelve (12) months of fees in all circumstances.',
+      'The parties acknowledge that the limitations set forth herein reflect a reasonable allocation of risk and form an essential basis of the bargain between the parties.'
+    ],
+    riskNote: 'This clause deliberately excludes data privacy failures from carve-out protection — keeping even serious privacy breaches under the 12-month fee cap.',
+    question: 'The draft excludes data privacy failures from any higher liability exceptions. How should you respond?',
+    scenario: 'For a data-intensive company like BrightWave, a data privacy failure or breach of confidentiality is among the most likely and damaging events. Keeping these capped at 12 months\' fees while only carving out IP and fraud creates a dangerous imbalance.',
+    options: [
+      {
+        label: 'A', text: 'Accept the exceptions as written — IP and fraud carve-outs are sufficient.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'Accepting privacy failures under the standard cap is particularly dangerous for BrightWave. If ZenithCloud mishandles sensitive analytics data, you have no enhanced recovery path. This is a critical omission.',
+        changes: {fin:0, leg:+16, exit:0, vend:+5},
+        impacts: [{label:'Legal Exposure +16', cls:'impact-neg'},{label:'Vendor Dependency +5', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Insist on explicit carve-outs for data breach, privacy failures, and gross negligence.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'Adding data breach and gross negligence to the carve-out list is essential for a data-processing vendor. This is standard practice in GDPR and CCPA compliant contracts and significantly improves your financial recovery position.',
+        changes: {fin:+14, leg:-14, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +14', cls:'impact-pos'},{label:'Legal Exposure -14', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Accept IP + fraud carve-outs but negotiate a higher base cap to compensate.',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'A higher base cap provides some additional protection, but without specific carve-outs for privacy failures, ZenithCloud\'s exposure for data mishandling remains structurally capped. This is a compromise, not a full solution.',
+        changes: {fin:+7, leg:-5, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +7', cls:'impact-pos'},{label:'Legal Exposure -5', cls:'impact-pos'}]
+      }
+    ]
+  },
+  {
+    ref: 'CLAUSE-003',
+    title: 'Indemnification Coverage',
+    badge: 'Indemnification',
+    badgeClass: 'badge-indemnification',
+    contract: [
+      'Section 9.1 — INDEMNIFICATION BY VENDOR',
+      'ZenithCloud Solutions shall defend, indemnify, and hold harmless BrightWave Analytics and its officers, directors, employees, and agents from and against any third-party claims, demands, suits, or proceedings alleging that the Services, as provided by ZenithCloud, infringe or misappropriate any third-party intellectual property rights.',
+      'This indemnification obligation shall not apply to claims arising from Customer\'s modification of the Services, Customer\'s use of the Services in violation of this Agreement, or Customer\'s combination of the Services with products or services not provided by ZenithCloud.',
+      '<span class="cm">Claims arising from security incidents, data breaches, or privacy violations attributable to Vendor shall be excluded from this indemnification obligation</span> and shall instead be governed solely by the limitation of liability provisions in Section 8.'
+    ],
+    riskNote: 'The indemnification clause covers only IP infringement. Security incidents and data breaches — the most likely and costly risks — are explicitly excluded.',
+    question: 'ZenithCloud\'s indemnification covers only IP claims. How do you respond to the exclusion of data breach indemnification?',
+    scenario: 'BrightWave processes sensitive client analytics data on ZenithCloud\'s infrastructure. If a breach occurs due to ZenithCloud\'s negligence, you face client lawsuits but ZenithCloud bears no indemnification obligation — only liability cap exposure.',
+    options: [
+      {
+        label: 'A', text: 'Accept IP-only indemnification as the standard vendor position.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'IP-only indemnification is far below acceptable standards for a cloud data processor. Accepting it means BrightWave bears full exposure for client lawsuits arising from ZenithCloud\'s security failures — a significant legal and financial risk.',
+        changes: {fin:0, leg:+16, exit:0, vend:+5},
+        impacts: [{label:'Legal Exposure +16', cls:'impact-neg'},{label:'Vendor Dependency +5', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Require ZenithCloud to indemnify BrightWave for data breaches and privacy violations attributable to Vendor.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'Data breach indemnification is an industry standard in cloud services agreements, particularly post-GDPR. Requiring ZenithCloud to cover third-party claims from its own security failures is both legally sound and commercially defensible.',
+        changes: {fin:+13, leg:-13, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +13', cls:'impact-pos'},{label:'Legal Exposure -13', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Accept IP indemnification but add a full mutual indemnification clause for all claims.',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'Full mutual indemnification creates significant obligations for BrightWave as well. While it strengthens your data breach position, it simultaneously exposes BrightWave to counter-claims. Targeted vendor indemnification is more precise and protective.',
+        changes: {fin:+5, leg:+6, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +5', cls:'impact-pos'},{label:'Legal Exposure +6', cls:'impact-neg'},{label:'Mutual obligation added', cls:'impact-neu'}]
+      }
+    ]
+  },
+  {
+    ref: 'CLAUSE-004',
+    title: 'Breach Notification',
+    badge: 'Notification',
+    badgeClass: 'badge-notification',
+    contract: [
+      'Section 10.2 — SECURITY INCIDENT NOTIFICATION',
+      'In the event that ZenithCloud becomes aware of any actual or reasonably suspected unauthorised access to, disclosure of, or acquisition of Customer\'s data ("Security Incident"), ZenithCloud shall notify Customer of such Security Incident <span class="cm">within thirty (30) calendar days of Vendor confirming that an incident has occurred</span>.',
+      'Such notification shall include: (i) a description of the nature of the Security Incident; (ii) the categories and approximate number of data records affected; (iii) the likely consequences of the Security Incident; and (iv) measures taken or proposed to address the Security Incident.',
+      'Notification shall be provided via the Customer\'s designated security contact on file. ZenithCloud shall not be required to notify Customer of incidents affecting other customers\' data unless Customer\'s data is directly implicated.'
+    ],
+    riskNote: '30 days is far too long. GDPR requires 72-hour notification to supervisory authorities. A 30-day vendor notification window could cause BrightWave to miss legal notification deadlines.',
+    question: 'A 30-day breach notification window is legally incompatible with GDPR\'s 72-hour requirement. How do you address this?',
+    scenario: 'Under GDPR Article 33, BrightWave must notify its supervisory authority within 72 hours of becoming aware of a personal data breach. If ZenithCloud waits 30 days to notify you, you will miss your own legal deadlines — creating regulatory and financial liability.',
+    options: [
+      {
+        label: 'A', text: 'Accept the 30-day window — BrightWave can handle its own regulatory reporting separately.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'You cannot meaningfully comply with GDPR or other breach notification requirements if your vendor waits 30 days to inform you. This acceptance directly creates regulatory exposure and potential fines for BrightWave.',
+        changes: {fin:0, leg:+14, exit:0, vend:+5},
+        impacts: [{label:'Legal Exposure +14', cls:'impact-neg'},{label:'Vendor Dependency +5', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Require written notification within 24–48 hours of Vendor becoming aware of a suspected incident.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'A 24–48 hour notification requirement aligns with GDPR Article 33 timelines and is increasingly standard in cloud services contracts. This protects BrightWave\'s ability to meet its own regulatory obligations and manage client communications proactively.',
+        changes: {fin:+10, leg:-12, exit:0, vend:-3},
+        impacts: [{label:'Financial Protection +10', cls:'impact-pos'},{label:'Legal Exposure -12', cls:'impact-pos'},{label:'Vendor Dependency -3', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Negotiate a 7-day notification window as a compromise.',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'Seven days is a meaningful improvement over 30 days but still does not align with GDPR\'s 72-hour supervisory authority notification window. You may still face regulatory issues in a major breach event, depending on when the clock starts.',
+        changes: {fin:+5, leg:-6, exit:0, vend:0},
+        impacts: [{label:'Financial Protection +5', cls:'impact-pos'},{label:'Legal Exposure -6', cls:'impact-pos'}]
+      }
+    ]
+  },
+  {
+    ref: 'CLAUSE-005',
+    title: 'Proprietary Data Format',
+    badge: 'Vendor Lock-In',
+    badgeClass: 'badge-lockIn',
+    contract: [
+      'Section 11.3 — DATA FORMAT AND PORTABILITY',
+      'All Customer data processed, stored, or transformed by ZenithCloud\'s platform will be held in <span class="cm">Vendor\'s proprietary data format. Customer acknowledges that data stored in this format may require Vendor\'s proprietary tools for access, processing, or export, and that no obligation exists to provide data in alternative formats</span>.',
+      'Upon termination of this Agreement, ZenithCloud shall make Customer\'s data available for extraction in ZenithCloud\'s native export format only. Requests for data conversion to alternative formats shall be subject to ZenithCloud\'s standard professional services rates at the time of the request.',
+      'ZenithCloud does not guarantee that data extracted in its native format will be compatible with third-party platforms or services.'
+    ],
+    riskNote: 'Proprietary-only data formats create extreme vendor lock-in. If you ever need to migrate, you may be unable to read your own data without ZenithCloud\'s tools.',
+    question: 'ZenithCloud will store all your data in a proprietary format with no obligation to provide standard exports. How do you protect BrightWave\'s data portability?',
+    scenario: 'Locking your data into a proprietary format is one of the most powerful vendor lock-in mechanisms. If ZenithCloud raises prices, reduces quality, or is acquired, BrightWave may be unable to migrate without costly data conversion fees — or may lose data accessibility entirely.',
+    options: [
+      {
+        label: 'A', text: 'Accept proprietary format — ZenithCloud\'s native tools are sufficient for current operations.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'Accepting proprietary-only data storage is a strategic mistake that compounds over time. As your data volume grows, migration costs increase exponentially. This decision significantly reduces BrightWave\'s negotiating leverage in all future contract renewals.',
+        changes: {fin:0, leg:+5, exit:0, vend:+15},
+        impacts: [{label:'Legal Exposure +5', cls:'impact-neg'},{label:'Vendor Dependency +15', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Require data storage and export in standard formats (CSV, JSON, or SQL) at no additional cost.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'Mandating open, standard data formats is a fundamental data governance principle. It ensures BrightWave can migrate to alternative providers without vendor intervention or conversion fees — preserving strategic flexibility and protecting client data obligations.',
+        changes: {fin:+5, leg:-5, exit:+17, vend:-14},
+        impacts: [{label:'Exit Readiness +17', cls:'impact-pos'},{label:'Vendor Dependency -14', cls:'impact-pos'},{label:'Financial Protection +5', cls:'impact-pos'},{label:'Legal Exposure -5', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Require annual data exports in standard format to maintain access, without changing the operational format.',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'Annual exports provide a safety net but do not solve the real-time portability problem. If you need to migrate urgently, data could be up to 12 months stale. This reduces risk without fully eliminating the lock-in concern.',
+        changes: {fin:0, leg:0, exit:+6, vend:-3},
+        impacts: [{label:'Exit Readiness +6', cls:'impact-pos'},{label:'Vendor Dependency -3', cls:'impact-pos'}]
+      }
+    ]
+  },
+  {
+    ref: 'CLAUSE-006',
+    title: 'Exit Fees and Notice',
+    badge: 'Vendor Lock-In',
+    badgeClass: 'badge-lockIn',
+    contract: [
+      'Section 12.1 — TERMINATION AND DATA EXTRACTION',
+      'Either party may terminate this Agreement for convenience upon providing <span class="cm">minimum of six (6) months\' written notice</span> to the other party. Termination for cause shall require thirty (30) days notice and an opportunity to cure.',
+      'Upon termination, BrightWave Analytics may request extraction of its data from ZenithCloud\'s systems. Such extraction shall be subject to a <span class="cm">fee of fifty thousand dollars ($50,000) per data extraction request</span>, payable in advance of any data transfer activity.',
+      'ZenithCloud shall retain Customer data for ninety (90) days following the effective date of termination, after which all Customer data shall be permanently deleted in accordance with ZenithCloud\'s data retention policy.',
+      'Expedited extraction (within 30 days of request) shall be subject to a supplemental fee of $25,000 in addition to the standard extraction fee.'
+    ],
+    riskNote: 'A 6-month notice period combined with $50,000+ data extraction fees makes it extremely costly and slow to exit this contract, regardless of ZenithCloud\'s performance.',
+    question: 'The contract imposes 6 months\' notice and $50,000 extraction fees to exit. How do you protect BrightWave\'s ability to leave if necessary?',
+    scenario: 'These exit terms effectively lock BrightWave into the relationship regardless of vendor performance. If ZenithCloud experiences repeated outages or raises prices significantly, your only option is to pay $50,000+ and wait 6 months — or stay.',
+    options: [
+      {
+        label: 'A', text: 'Accept the exit terms — the 6-month notice period and extraction fee are standard.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'These terms are far from standard. The $50,000 extraction fee is punitive, and 6 months\' notice is unusually long. Accepting these terms means you have almost no meaningful ability to exit the relationship without significant cost.',
+        changes: {fin:0, leg:+5, exit:0, vend:+17},
+        impacts: [{label:'Legal Exposure +5', cls:'impact-neg'},{label:'Vendor Dependency +17', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Negotiate removal of extraction fees and reduce the notice period to 30–60 days.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'Eliminating punitive exit fees and shortening the notice period are fundamental to preserving BrightWave\'s strategic flexibility. These terms should be industry-standard rights, not cost barriers. This negotiation substantially improves your exit readiness.',
+        changes: {fin:+8, leg:-5, exit:+17, vend:-14},
+        impacts: [{label:'Exit Readiness +17', cls:'impact-pos'},{label:'Vendor Dependency -14', cls:'impact-pos'},{label:'Financial Protection +8', cls:'impact-pos'},{label:'Legal Exposure -5', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Accept the notice period but negotiate a lower, capped extraction fee (e.g., $10,000 per request).',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'Reducing the extraction fee is a worthwhile improvement but the 6-month notice period remains a significant constraint on your exit options. This is a partial win that reduces financial exit cost without fully restoring operational flexibility.',
+        changes: {fin:+5, leg:-3, exit:+9, vend:-5},
+        impacts: [{label:'Financial Protection +5', cls:'impact-pos'},{label:'Exit Readiness +9', cls:'impact-pos'},{label:'Vendor Dependency -5', cls:'impact-pos'}]
+      }
+    ]
+  },
+  {
+    ref: 'CLAUSE-007',
+    title: 'Transition Assistance',
+    badge: 'Exit Planning',
+    badgeClass: 'badge-exitPlanning',
+    contract: [
+      'Section 12.3 — POST-TERMINATION SUPPORT',
+      'ZenithCloud Solutions shall have no obligation to provide any form of transition support, migration assistance, technical consulting, knowledge transfer, or documentation to BrightWave Analytics following or in anticipation of contract termination.',
+      '<span class="cm">No obligation for transition support, knowledge transfer, or migration assistance exists beyond the data extraction service described herein</span>.',
+      'BrightWave Analytics acknowledges that it shall be solely responsible for all activities related to the migration of its data, workflows, integrations, and operations to alternative platforms or services.',
+      'Any transition support services that ZenithCloud agrees to provide shall be subject to a separately negotiated Statement of Work and ZenithCloud\'s then-current professional services rates.'
+    ],
+    riskNote: 'Without a contractual obligation to assist with transition, BrightWave may face months of disruption trying to rebuild integrations and knowledge without any vendor cooperation.',
+    question: 'ZenithCloud has zero contractual obligation to assist with your transition. How do you protect BrightWave\'s operational continuity during a potential exit?',
+    scenario: 'After 3 years of operating on ZenithCloud\'s platform, BrightWave will have deep integrations, custom configurations, and operational dependencies on ZenithCloud\'s knowledge. Without a transition assistance clause, you are entirely on your own if you need to migrate.',
+    options: [
+      {
+        label: 'A', text: 'Accept no transition support obligation — BrightWave\'s technical team can manage independently.',
+        outcome: 'poor',
+        verdict: '⚠️ Poor Protection',
+        explain: 'Accepting zero transition support is a serious operational risk. When migrating complex cloud platforms, vendor knowledge and cooperation can be the difference between a 3-month and a 12-month migration project. This creates avoidable dependency and risk.',
+        changes: {fin:0, leg:+4, exit:0, vend:+10},
+        impacts: [{label:'Legal Exposure +4', cls:'impact-neg'},{label:'Vendor Dependency +10', cls:'impact-neg'}]
+      },
+      {
+        label: 'B', text: 'Require a contractual transition assistance clause — minimum 90 days of migration support at no extra cost.',
+        outcome: 'good',
+        verdict: '✅ Strong Protection',
+        explain: 'A transition assistance clause is standard best practice in enterprise cloud contracts. It obligates ZenithCloud to provide documentation, knowledge transfer, and technical cooperation during migration — dramatically reducing operational risk and migration timelines.',
+        changes: {fin:+5, leg:-5, exit:+17, vend:-12},
+        impacts: [{label:'Exit Readiness +17', cls:'impact-pos'},{label:'Vendor Dependency -12', cls:'impact-pos'},{label:'Financial Protection +5', cls:'impact-pos'},{label:'Legal Exposure -5', cls:'impact-pos'}]
+      },
+      {
+        label: 'C', text: 'Request a comprehensive platform guide and API documentation package at contract signing.',
+        outcome: 'neutral',
+        verdict: '🔶 Partial Benefit',
+        explain: 'Documentation at signing is valuable for reducing dependency on vendor knowledge, but it does not provide ongoing migration support. Platforms evolve during a multi-year contract, so documentation from Year 1 may be outdated when you actually need to migrate.',
+        changes: {fin:0, leg:0, exit:+7, vend:-3},
+        impacts: [{label:'Exit Readiness +7', cls:'impact-pos'},{label:'Vendor Dependency -3', cls:'impact-pos'}]
+      }
+    ]
+  }
+];
+
+// ══════════════════════════════════════
+// STATE
+// ══════════════════════════════════════
+var ST = {
+  idx: 0,
+  metrics: {fin:45, leg:62, exit:32, vend:68},
+  history: [],
+  decided: false
+};
+
+var METRIC_KEYS = ['fin','leg','exit','vend'];
+var METRIC_IDS = {fin:['mv-fin','mb-fin','md-fin'], leg:['mv-leg','mb-leg','md-leg'], exit:['mv-exit','mb-exit','md-exit'], vend:['mv-vend','mb-vend','md-vend']};
+
+// ══════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════
+function clamp(v){return Math.max(0,Math.min(100,v));}
+
+function updateMetricDisplay(){
+  METRIC_KEYS.forEach(function(k){
+    var v = ST.metrics[k];
+    var ids = METRIC_IDS[k];
+    document.getElementById(ids[0]).textContent = v;
+    document.getElementById(ids[1]).style.width = v+'%';
+  });
+}
+
+function animateMetric(key, delta){
+  if(!delta) return;
+  ST.metrics[key] = clamp(ST.metrics[key] + delta);
+  var ids = METRIC_IDS[key];
+  document.getElementById(ids[0]).textContent = ST.metrics[key];
+  document.getElementById(ids[1]).style.width = ST.metrics[key]+'%';
+  var dEl = document.getElementById(ids[2]);
+  dEl.textContent = (delta>0?'+':'')+delta;
+  dEl.className = 'ms-delta show ' + (delta>0?'pos':'neg');
+  setTimeout(function(){dEl.classList.remove('show');}, 2200);
+}
+
+function applyChanges(changes){
+  setTimeout(function(){
+    Object.keys(changes).forEach(function(k){
+      if(changes[k]) animateMetric(k, changes[k]);
+    });
+  }, 300);
+}
+
+// ══════════════════════════════════════
+// CLAUSE DOT NAV
+// ══════════════════════════════════════
+function buildClauseNav(){
+  var nav = document.getElementById('clause-nav');
+  nav.innerHTML='';
+  CLAUSES.forEach(function(cl,i){
+    if(i>0){
+      var conn = document.createElement('div');
+      conn.className='dot-connector';
+      conn.id='conn-'+i;
+      nav.appendChild(conn);
+    }
+    var dot = document.createElement('div');
+    dot.className='clause-dot';
+    dot.id='dot-'+i;
+    dot.textContent = i+1;
+    dot.title = cl.title;
+    nav.appendChild(dot);
+  });
+  updateClauseNav();
+}
+
+function updateClauseNav(){
+  CLAUSES.forEach(function(cl,i){
+    var dot = document.getElementById('dot-'+i);
+    dot.className = 'clause-dot';
+    if(i === ST.idx){
+      dot.classList.add('active');
+    } else if(i < ST.idx || ST.history[i]){
+      var h = ST.history[i];
+      if(h){
+        dot.classList.add('done-'+h.outcome);
+        if(i>0){
+          var conn = document.getElementById('conn-'+i);
+          if(conn) conn.className='dot-connector done-'+h.outcome;
+        }
+      }
+    }
+  });
+}
+
+// ══════════════════════════════════════
+// RENDER CLAUSE
+// ══════════════════════════════════════
+function renderClause(){
+  var cl = CLAUSES[ST.idx];
+  ST.decided = false;
+
+  // topbar
+  document.getElementById('tb-clause-counter').textContent = 'Clause '+(ST.idx+1)+' of 7';
+
+  // contract viewer
+  document.getElementById('c-ref').textContent = cl.ref;
+  document.getElementById('c-title').textContent = cl.title;
+  var badge = document.getElementById('c-badge');
+  badge.textContent = cl.badge;
+  badge.className = 'clause-badge '+cl.badgeClass;
+  var body = document.getElementById('c-body');
+  body.innerHTML = cl.contract.map(function(p,i){
+    return '<p>'+(i===0?'<strong>'+p+'</strong>':p)+'</p>';
+  }).join('');
+  document.getElementById('c-risk-note').textContent = cl.riskNote;
+
+  // decision panel
+  document.getElementById('dp-question').textContent = cl.question;
+  document.getElementById('dp-scenario').textContent = cl.scenario;
+
+  // options
+  var oc = document.getElementById('options-container');
+  oc.innerHTML='';
+  cl.options.forEach(function(opt,i){
+    var card = document.createElement('div');
+    card.className='opt-card';
+    card.id='opt-'+i;
+    card.onclick = function(){selectOption(i);};
+    card.innerHTML='<div class="opt-letter">'+opt.label+'</div><div class="opt-text">'+opt.text+'</div>';
+    oc.appendChild(card);
+  });
+
+  // consequence + button
+  document.getElementById('consequence-panel').style.display='none';
+  var btn = document.getElementById('btn-next');
+  btn.style.display='none';
+  btn.textContent = ST.idx<CLAUSES.length-1 ? 'Next Clause →' : 'View Contract Report →';
+  btn.onclick = ST.idx<CLAUSES.length-1 ? nextClause : showResults;
+
+  updateClauseNav();
+}
+
+// ══════════════════════════════════════
+// SELECT OPTION
+// ══════════════════════════════════════
+function selectOption(i){
+  if(ST.decided) return;
+  ST.decided = true;
+  var cl = CLAUSES[ST.idx];
+  var opt = cl.options[i];
+
+  // style all cards
+  cl.options.forEach(function(_,j){
+    var c = document.getElementById('opt-'+j);
+    if(j===i){
+      c.classList.add('selected-'+opt.outcome);
+    } else {
+      c.classList.add('disabled');
+    }
+  });
+
+  // consequence panel
+  var cp = document.getElementById('consequence-panel');
+  cp.style.display='block';
+
+  var vc = document.getElementById('cons-verdict');
+  var vclass = opt.outcome==='good'?'verdict-good':opt.outcome==='neutral'?'verdict-neutral':'verdict-poor';
+  vc.innerHTML='<div class="cons-verdict '+vclass+'">'+opt.verdict+'</div>';
+
+  document.getElementById('cons-explain').textContent = opt.explain;
+
+  var ci = document.getElementById('cons-impacts');
+  ci.innerHTML = opt.impacts.map(function(t){
+    return '<span class="impact-tag '+t.cls+'">'+t.label+'</span>';
+  }).join('');
+
+  // apply metric changes
+  applyChanges(opt.changes);
+
+  // save history
+  ST.history[ST.idx] = {
+    outcome: opt.outcome,
+    ref: cl.ref,
+    title: cl.title,
+    choice: opt.text,
+    verdict: opt.verdict
+  };
+
+  // show next button
+  var btn = document.getElementById('btn-next');
+  btn.style.display='block';
+  // scroll to consequence panel
+  setTimeout(function(){
+    cp.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }, 100);
+}
+
+// ══════════════════════════════════════
+// NAVIGATION
+// ══════════════════════════════════════
+function nextClause(){
+  ST.idx++;
+  renderClause();
+  // scroll to top of sim
+  document.getElementById('clause-nav').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+// ══════════════════════════════════════
+// RESULTS
+// ══════════════════════════════════════
+function computeScore(){
+  var m = ST.metrics;
+  return Math.round((m.fin + (100-m.leg) + m.exit + (100-m.vend))/4);
+}
+
+function showResults(){
+  document.getElementById('screen-sim').style.display='none';
+  document.getElementById('screen-results').style.display='block';
+  window.scrollTo({top:0,behavior:'smooth'});
+
+  var score = computeScore();
+  var m = ST.metrics;
+
+  // score ring
+  var circumference = 364.42;
+  var offset = circumference * (1 - score/100);
+  setTimeout(function(){
+    document.getElementById('score-ring').style.strokeDashoffset = offset;
+    // count up
+    var el = document.getElementById('score-num');
+    var cur=0;
+    var step = score/60;
+    var t = setInterval(function(){
+      cur = Math.min(score, Math.round(cur+step));
+      el.textContent = cur;
+      if(cur>=score) clearInterval(t);
+    },16);
+  }, 200);
+
+  // verdict
+  var vb = document.getElementById('rh-verdict-badge');
+  var vs = document.getElementById('rh-verdict-sub');
+  if(score>=70){
+    vb.innerHTML='<span class="rh-verdict rv-strong">⚖️ Strong Contract Risk Management</span>';
+    vs.textContent='Your negotiation decisions demonstrate strong awareness of contractual risk, vendor dependency, and exit planning principles.';
+    document.getElementById('score-ring').style.stroke='#34D399';
+  } else if(score>=50){
+    vb.innerHTML='<span class="rh-verdict rv-developing">📋 Developing Risk Awareness</span>';
+    vs.textContent='Your decisions show partial awareness of contractual risks. Several clauses still leave BrightWave exposed to significant legal and operational risk.';
+    document.getElementById('score-ring').style.stroke='#FCD34D';
+  } else {
+    vb.innerHTML='<span class="rh-verdict rv-needs">⚠️ Needs Significant Improvement</span>';
+    vs.textContent='Several critical clauses were accepted without adequate negotiation. BrightWave faces significant financial, legal, and exit risks under this contract.';
+    document.getElementById('score-ring').style.stroke='#FCA5A5';
+  }
+
+  // results grid
+  setTimeout(function(){
+    document.getElementById('rf-fin').textContent = m.fin;
+    document.getElementById('rb-fin').style.width = m.fin+'%';
+    document.getElementById('rf-leg').textContent = m.leg;
+    document.getElementById('rb-leg').style.width = m.leg+'%';
+    document.getElementById('rf-exit').textContent = m.exit;
+    document.getElementById('rb-exit').style.width = m.exit+'%';
+    document.getElementById('rf-vend').textContent = m.vend;
+    document.getElementById('rb-vend').style.width = m.vend+'%';
+  }, 400);
+
+  // log rows
+  var lr = document.getElementById('log-rows');
+  lr.innerHTML = ST.history.map(function(h,i){
+    var dc = h.outcome==='good'?'log-dot-good':h.outcome==='neutral'?'log-dot-neutral':'log-dot-poor';
+    var vc = h.outcome==='good'?'lv-good':h.outcome==='neutral'?'lv-neutral':'lv-poor';
+    var icon = h.outcome==='good'?'✅':h.outcome==='neutral'?'🔶':'⚠️';
+    return '<div class="log-row">'
+      +'<div class="log-dot '+dc+'">'+(i+1)+'</div>'
+      +'<div><div class="log-ref">'+h.ref+' — '+h.title+'</div>'
+      +'<div class="log-choice">'+h.choice+'</div></div>'
+      +'<div class="log-verdict '+vc+'">'+icon+' '+h.outcome.charAt(0).toUpperCase()+h.outcome.slice(1)+'</div>'
+      +'</div>';
+  }).join('');
+}
+
+// ══════════════════════════════════════
+// START / RESTART
+// ══════════════════════════════════════
+function startSim(){
+  ST = {idx:0, metrics:{fin:45,leg:62,exit:32,vend:68}, history:[], decided:false};
+  document.getElementById('screen-intro').style.display='none';
+  document.getElementById('screen-results').style.display='none';
+  document.getElementById('screen-sim').style.display='block';
+  updateMetricDisplay();
+  buildClauseNav();
+  renderClause();
+  window.scrollTo({top:0});
+}
+
+function restartSim(){
+  document.getElementById('screen-results').style.display='none';
+  document.getElementById('screen-intro').style.display='flex';
+  window.scrollTo({top:0});
+}
+
+// ══════════════════════════════════════
+// INIT
+// ══════════════════════════════════════
+document.addEventListener('DOMContentLoaded',function(){
+  document.getElementById('screen-intro').style.display='flex';
+});
+</script>
+</body>
+</html>
